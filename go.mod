@@ -1,4 +1,4 @@
-module process-explorer
+module github.com/Saksham-Gupta-GH/terminal-explorer
 
 go 1.26.4
 

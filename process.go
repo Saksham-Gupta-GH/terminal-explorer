@@ -8,13 +8,16 @@ import (
 )
 
 type ProcessInfo struct {
-	PID     int32
-	PPID    int32
-	Name    string
-	CPU     float64
-	Memory  float32
-	MemSize uint64
-	User    string
+	PID        int32
+	PPID       int32
+	Name       string
+	CPU        float64
+	Memory     float32
+	MemSize    uint64
+	User       string
+	Cmdline    string
+	StartTime  int64
+	NumThreads int32
 }
 
 func GetProcesses() ([]ProcessInfo, error) {
@@ -40,15 +43,21 @@ func GetProcesses() ([]ProcessInfo, error) {
 
 		ppid, _ := p.Ppid()
 		user, _ := p.Username()
+		cmdline, _ := p.Cmdline()
+		createTime, _ := p.CreateTime()
+		numThreads, _ := p.NumThreads()
 
 		results = append(results, ProcessInfo{
-			PID:     p.Pid,
-			PPID:    ppid,
-			Name:    name,
-			CPU:     cpu,
-			Memory:  mem,
-			MemSize: memSize,
-			User:    user,
+			PID:        p.Pid,
+			PPID:       ppid,
+			Name:       name,
+			CPU:        cpu,
+			Memory:     mem,
+			MemSize:    memSize,
+			User:       user,
+			Cmdline:    cmdline,
+			StartTime:  createTime,
+			NumThreads: numThreads,
 		})
 	}
 

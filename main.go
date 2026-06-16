@@ -38,9 +38,13 @@ type model struct {
 	msg       string
 	width     int
 	height    int
-	sortByMem bool
-	searching bool
-	treeView  bool
+	sortByMem   bool
+	searching   bool
+	treeView    bool
+	showDetails bool
+	confirmKill bool
+	targetPid   int32
+	targetName  string
 }
 
 type TreeNode struct {
@@ -198,18 +202,36 @@ func (m model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "t":
 			m.treeView = !m.treeView
 			m = m.updateTable()
+		case "enter":
+			if m.confirmKill {
+				return m, nil
+			}
+			m.showDetails = !m.showDetails
 		case "k":
-			if row := m.table.SelectedRow(); row != nil {
+			if row := m.table.SelectedRow(); row != nil && !m.showDetails {
 				var pid int32
 				fmt.Sscanf(row[0], "%d", &pid)
-				err := KillProcess(pid)
+				m.targetPid = pid
+				m.targetName = row[1]
+				m.confirmKill = true
+			}
+		case "y":
+			if m.confirmKill {
+				err := KillProcess(m.targetPid)
 				if err != nil {
-					m.err = fmt.Errorf("Failed to kill PID %d: %v", pid, err)
+					m.err = fmt.Errorf("Failed to kill PID %d: %v", m.targetPid, err)
 					m.msg = ""
 				} else {
 					m.err = nil
-					m.msg = fmt.Sprintf("Sent kill signal to PID %d", pid)
+					m.msg = fmt.Sprintf("Sent kill signal to PID %d", m.targetPid)
 				}
+				m.confirmKill = false
+			}
+		case "n", "esc":
+			if m.confirmKill {
+				m.confirmKill = false
+			} else if m.showDetails {
+				m.showDetails = false
 			}
 		}
 
@@ -260,7 +282,47 @@ func (m model) View() string {
 		b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("241")).Render(" Press '/' to search") + "\n\n")
 	}
 
-	b.WriteString(baseStyle.Render(m.table.View()) + "\n")
+	if m.confirmKill {
+		dialogBox := lipgloss.NewStyle().
+			Border(lipgloss.RoundedBorder()).
+			BorderForeground(lipgloss.Color("196")).
+			Padding(1, 3).
+			Align(lipgloss.Center).
+			Render(fmt.Sprintf("Are you sure you want to kill %s (PID: %d)?\n\n[y] Yes   [n] No", strings.TrimSpace(strings.ReplaceAll(m.targetName, "├─ ", "")), m.targetPid))
+		
+		b.WriteString(dialogBox + "\n\n")
+	} else if m.showDetails {
+		if row := m.table.SelectedRow(); row != nil {
+			var pid int32
+			fmt.Sscanf(row[0], "%d", &pid)
+			var proc ProcessInfo
+			for _, p := range m.processes {
+				if p.PID == pid {
+					proc = p
+					break
+				}
+			}
+			
+			startTime := time.UnixMilli(proc.StartTime).Format(time.RFC1123)
+			if proc.StartTime == 0 {
+				startTime = "Unknown"
+			}
+
+			details := fmt.Sprintf("PID: %d\nName: %s\nUser: %s\nThreads: %d\nStarted: %s\n\nCommand:\n%s", 
+				proc.PID, proc.Name, proc.User, proc.NumThreads, startTime, proc.Cmdline)
+
+			detailBox := lipgloss.NewStyle().
+				Border(lipgloss.RoundedBorder()).
+				BorderForeground(lipgloss.Color("63")).
+				Padding(1, 2).
+				Width(m.width - 4).
+				Render(details)
+			
+			b.WriteString(detailBox + "\n")
+		}
+	} else {
+		b.WriteString(baseStyle.Render(m.table.View()) + "\n")
+	}
 
 	if m.err != nil {
 		b.WriteString(errorStyle.Render(m.err.Error()) + "\n")
@@ -270,7 +332,12 @@ func (m model) View() string {
 		b.WriteString("\n")
 	}
 
-	footer := " q: quit • /: search • m: sort by mem • t: tree view • k: kill selected"
+	footer := " q: quit • /: search • m: sort by mem • t: tree view • k: kill • enter: details"
+	if m.showDetails {
+		footer = " esc/enter: close details"
+	} else if m.confirmKill {
+		footer = ""
+	}
 	b.WriteString(lipgloss.NewStyle().Foreground(lipgloss.Color("241")).Render(footer))
 
 	return b.String()
