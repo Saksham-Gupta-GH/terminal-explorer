@@ -1,5 +1,7 @@
 # Terminal Explorer
 
+![Terminal Explorer Demo](image.png)
+
 A modern, fast, and visually beautiful Terminal Process Explorer written in Go. Think of it as a modern alternative to `htop` built with Bubble Tea.
 
 ## Features
